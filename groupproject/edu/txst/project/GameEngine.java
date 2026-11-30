@@ -20,9 +20,10 @@ public class GameEngine {
 		findExit();
 	}
 
+	//modify the win condition to be based on whether 
+	//or not the player has reached the exit
 	public boolean playerWins() {
-		return false;
-	}
+		 return playerRow == exitRow && playerCol == exitCol;
 
 	private void findPlayer() {
 		for (int r = 0; r < 5; r++) {
