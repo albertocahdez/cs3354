@@ -3,8 +3,6 @@ package mazeGame;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
 import java.io.File;
 
 /**
@@ -19,16 +17,17 @@ public class MazeGUI extends JFrame {
     private GamePanel gamePanel;
     private InfoPanel infoPanel;
     private JMenuItem resetItem;
+    private int stepCounter;
 
-    /**
-     * Creates and initializes the maze game window.
-     */
+    private static final int ROWS = 6;
+    private static final int COLUMNS = 10;
+    private static final int TILE_SIZE = 64;
+
     public MazeGUI() {
         setTitle("16-Bit Maze");
         setSize(660, 480);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
-        setLayout(new BorderLayout());
 
         initMenu();
 
@@ -38,78 +37,103 @@ public class MazeGUI extends JFrame {
         add(infoPanel, BorderLayout.NORTH);
         add(gamePanel, BorderLayout.CENTER);
 
-        // Keyboard controls for player movement.
-        addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if (engine == null) {
-                    return;
-                }
-
-                boolean moved = false;
-
-                switch (e.getKeyCode()) {
-                    case KeyEvent.VK_UP:
-                        moved = engine.movePlayer(-1, 0);
-                        break;
-
-                    case KeyEvent.VK_DOWN:
-                        moved = engine.movePlayer(1, 0);
-                        break;
-
-                    case KeyEvent.VK_LEFT:
-                        moved = engine.movePlayer(0, -1);
-                        break;
-
-                    case KeyEvent.VK_RIGHT:
-                        moved = engine.movePlayer(0, 1);
-                        break;
-
-                    default:
-                        return;
-                }
-
-                if (!moved) {
-                    return;
-                }
-
-                // Includes additional conveyor movements.
-                infoPanel.setInfoSteps(engine.getSteps());
-                infoPanel.setInfoCoins(engine.getCoins());
-
-                gamePanel.repaint();
-
-                if (engine.playerWins()) {
-                    int score = (engine.getSteps() * -1)
-                            + (engine.getCoins() * 5);
-
-                    JOptionPane.showMessageDialog(
-                            MazeGUI.this,
-                            "Congratulations! You found the exit!"
-                                    + "\nSteps: " + engine.getSteps()
-                                    + "\nCoins: " + engine.getCoins()
-                                    + "\nFinal Score: " + score,
-                            "Level Complete",
-                            JOptionPane.INFORMATION_MESSAGE
-                    );
-
-                    engine = null;
-                    resetItem.setEnabled(true);
-                }
-            }
-        });
-
-        setFocusable(true);
+        installMovementKeys();
     }
 
     /**
-     * Creates the Game menu with Open and Reset options.
+     * Installs keyboard controls for moving the player.
+     */
+    private void installMovementKeys() {
+
+        gamePanel.setFocusable(true);
+
+        InputMap inputMap = gamePanel.getInputMap(
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
+
+        ActionMap actionMap = gamePanel.getActionMap();
+
+        inputMap.put(KeyStroke.getKeyStroke("UP"), "moveUp");
+        inputMap.put(KeyStroke.getKeyStroke("DOWN"), "moveDown");
+        inputMap.put(KeyStroke.getKeyStroke("LEFT"), "moveLeft");
+        inputMap.put(KeyStroke.getKeyStroke("RIGHT"), "moveRight");
+
+        actionMap.put("moveUp", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                movePlayer(-1, 0);
+            }
+        });
+
+        actionMap.put("moveDown", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                movePlayer(1, 0);
+            }
+        });
+
+        actionMap.put("moveLeft", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                movePlayer(0, -1);
+            }
+        });
+
+        actionMap.put("moveRight", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                movePlayer(0, 1);
+            }
+        });
+    }
+
+    /**
+     * Moves the player and updates the game information.
+     */
+    private void movePlayer(int dRow, int dCol) {
+
+        if (engine == null) {
+            return;
+        }
+
+        boolean moveSuccess = engine.movePlayer(dRow, dCol);
+
+        if (moveSuccess) {
+            stepCounter++;
+        }
+
+        updateInformation();
+        gamePanel.repaint();
+
+        if (engine != null && engine.playerWins()) {
+
+            int score = (stepCounter * -1)
+                    + (infoPanel.getInfoCoins() * 5);
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Congratulations! You found the exit!\n"
+                            + "Steps: " + stepCounter
+                            + "\nCoins: " + infoPanel.getInfoCoins()
+                            + "\nScore: " + score,
+                    "Level Complete",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+
+            engine = null;
+            resetItem.setEnabled(false);
+        }
+    }
+
+    /**
+     * Creates the game menu.
      */
     private void initMenu() {
+
         JMenuBar menuBar = new JMenuBar();
         JMenu gameMenu = new JMenu("Game");
 
         JMenuItem openItem = new JMenuItem("Open");
+
         resetItem = new JMenuItem("Reset");
         resetItem.setEnabled(false);
 
@@ -118,94 +142,107 @@ public class MazeGUI extends JFrame {
 
         gameMenu.add(openItem);
         gameMenu.add(resetItem);
-        menuBar.add(gameMenu);
 
+        menuBar.add(gameMenu);
         setJMenuBar(menuBar);
     }
 
     /**
-     * Opens a CSV level selected by the user.
+     * Opens a CSV maze level.
      */
     private void openFile() {
-        JFileChooser fileChooser = new JFileChooser(
-                new File(System.getProperty("user.dir"), "levels")
-        );
+
+        JFileChooser fileChooser =
+                new JFileChooser(System.getProperty("user.dir"));
 
         int result = fileChooser.showOpenDialog(this);
 
-        if (result != JFileChooser.APPROVE_OPTION) {
-            requestFocusInWindow();
-            return;
-        }
+        if (result == JFileChooser.APPROVE_OPTION) {
 
-        try {
             File selectedFile = fileChooser.getSelectedFile();
-            CSVBoardLoader loader = new CSVBoardLoader();
 
-            Board loadedBoard = loader.load(selectedFile.getAbsolutePath());
+            try {
+                CSVBoardLoader loader = new CSVBoardLoader();
 
-            originalBoard = loadedBoard;
+                originalBoard =
+                        loader.load(selectedFile.getAbsolutePath());
+
+                currentBoard = originalBoard.clone();
+                engine = new GameEngine(currentBoard);
+
+                stepCounter = 0;
+
+                infoPanel.setInfoSteps(0);
+                infoPanel.setInfoCoins(0);
+
+                gamePanel.setBoard(currentBoard);
+                gamePanel.repaint();
+
+                resetItem.setEnabled(true);
+
+            } catch (IllegalArgumentException ex) {
+
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Unable to load level:\n" + ex.getMessage(),
+                        "Level Loading Error",
+                        JOptionPane.ERROR_MESSAGE
+                );
+            }
+        }
+    }
+
+    /**
+     * Resets the current level.
+     */
+    private void resetGame() {
+
+        if (originalBoard != null) {
+
             currentBoard = originalBoard.clone();
             engine = new GameEngine(currentBoard);
 
-            resetItem.setEnabled(true);
-            gamePanel.setBoard(currentBoard);
+            stepCounter = 0;
 
             infoPanel.setInfoSteps(0);
             infoPanel.setInfoCoins(0);
 
+            gamePanel.setBoard(currentBoard);
             gamePanel.repaint();
-
-        } catch (RuntimeException ex) {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Unable to open level:\n" + ex.getMessage(),
-                    "Level Error",
-                    JOptionPane.ERROR_MESSAGE
-            );
         }
-
-        requestFocusInWindow();
     }
 
     /**
-     * Restores the original maze and resets game counters.
+     * Updates the step and coin displays.
      */
-    private void resetGame() {
-        if (originalBoard == null) {
-            return;
+    private void updateInformation() {
+
+        infoPanel.setInfoSteps(stepCounter);
+
+        if (engine != null) {
+            infoPanel.setInfoCoins(engine.getCoins());
         }
-
-        currentBoard = originalBoard.clone();
-        engine = new GameEngine(currentBoard);
-
-        gamePanel.setBoard(currentBoard);
-
-        infoPanel.setInfoSteps(0);
-        infoPanel.setInfoCoins(0);
-
-        resetItem.setEnabled(true);
-        gamePanel.repaint();
-
-        requestFocusInWindow();
     }
 
     /**
-     * Displays the current step and coin counters.
+     * Displays the step and coin counters.
      */
     private class InfoPanel extends JPanel {
 
-        private final JLabel infoSteps;
-        private final JLabel infoCoins;
+        private JLabel infoSteps;
+        private JLabel infoCoins;
 
         public InfoPanel() {
+
             setLayout(new FlowLayout());
 
             add(new JLabel("Steps: "));
+
             infoSteps = new JLabel("0");
             add(infoSteps);
 
             add(new JLabel("Coins: "));
+
             infoCoins = new JLabel("0");
             add(infoCoins);
         }
@@ -214,18 +251,25 @@ public class MazeGUI extends JFrame {
             infoSteps.setText(Integer.toString(steps));
         }
 
+        public int getInfoSteps() {
+            return Integer.parseInt(infoSteps.getText());
+        }
+
         public void setInfoCoins(int coins) {
             infoCoins.setText(Integer.toString(coins));
+        }
+
+        public int getInfoCoins() {
+            return Integer.parseInt(infoCoins.getText());
         }
     }
 
     /**
-     * Renders the maze grid and its tile types.
+     * Draws the maze board.
      */
     private class GamePanel extends JPanel {
 
         private Board board;
-        private static final int TILE_SIZE = 60;
 
         public void setBoard(Board board) {
             this.board = board;
@@ -233,116 +277,135 @@ public class MazeGUI extends JFrame {
 
         @Override
         protected void paintComponent(Graphics g) {
+
             super.paintComponent(g);
 
             if (board == null) {
                 return;
             }
 
-            for (int r = 0; r < 6; r++) {
-                for (int c = 0; c < 10; c++) {
+            for (int r = 0; r < ROWS; r++) {
+
+                for (int c = 0; c < COLUMNS; c++) {
+
                     int cell = board.getCell(r, c);
 
-                    drawTile(
-                            g,
-                            cell,
+                    drawTile(g, cell,
                             c * TILE_SIZE,
-                            r * TILE_SIZE
-                    );
+                            r * TILE_SIZE);
                 }
             }
         }
 
         /**
-         * Draws a maze tile, including conveyor arrows.
+         * Draws an individual maze tile.
          */
         private void drawTile(Graphics g, int type, int x, int y) {
 
+            Graphics2D g2 = (Graphics2D) g.create();
+
+            Color tileColor;
+
             switch (type) {
+
                 case 0:
-                    g.setColor(Color.LIGHT_GRAY);
+                    tileColor = Color.LIGHT_GRAY;
                     break;
+
                 case 1:
-                    g.setColor(Color.DARK_GRAY);
+                    tileColor = Color.DARK_GRAY;
                     break;
+
                 case 2:
-                    g.setColor(Color.YELLOW);
+                    tileColor = Color.YELLOW;
                     break;
+
                 case 3:
                 case 4:
                 case 7:
                 case 8:
-                    g.setColor(new Color(255, 165, 0));
+                    tileColor = new Color(180, 220, 240);
                     break;
+
                 case 5:
-                    g.setColor(Color.MAGENTA);
+                    tileColor = Color.MAGENTA;
                     break;
+
                 case 6:
-                    g.setColor(Color.BLUE);
+                    tileColor = Color.BLUE;
                     break;
+
                 default:
-                    g.setColor(Color.BLACK);
+                    tileColor = Color.BLACK;
+                    break;
             }
 
-            g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+            g2.setColor(tileColor);
+            g2.fillRect(x, y, TILE_SIZE, TILE_SIZE);
 
-            g.setColor(Color.WHITE);
-            g.drawRect(x, y, TILE_SIZE, TILE_SIZE);
+            if (type == 3 || type == 4 || type == 7 || type == 8) {
+                drawConveyorArrow(g2, type, x, y);
+            }
 
-            String symbol = "";
+            g2.setColor(Color.WHITE);
+            g2.drawRect(x, y, TILE_SIZE, TILE_SIZE);
+
+            g2.dispose();
+        }
+
+        /**
+         * Draws the direction arrow on a conveyor belt.
+         */
+        private void drawConveyorArrow(
+                Graphics2D g2, int type, int x, int y) {
+
+            String arrow;
 
             switch (type) {
-                case 2:
-                    symbol = "$";
-                    break;
+
                 case 3:
-                    symbol = "\u2192";
+                    arrow = "→";
                     break;
+
                 case 4:
-                    symbol = "\u2193";
+                    arrow = "↓";
                     break;
+
                 case 7:
-                    symbol = "\u2190";
+                    arrow = "←";
                     break;
+
                 case 8:
-                    symbol = "\u2191";
+                    arrow = "↑";
                     break;
-                case 5:
-                    symbol = "E";
-                    break;
-                case 6:
-                    symbol = "P";
-                    break;
+
                 default:
-                    break;
+                    return;
             }
 
-            if (!symbol.isEmpty()) {
-                g.setColor(Color.BLACK);
-                g.setFont(new Font("SansSerif", Font.BOLD, 28));
+            g2.setColor(Color.BLACK);
+            g2.setFont(new Font("SansSerif", Font.BOLD, 38));
 
-                FontMetrics metrics = g.getFontMetrics();
+            FontMetrics metrics = g2.getFontMetrics();
 
-                int textX = x + (TILE_SIZE
-                        - metrics.stringWidth(symbol)) / 2;
+            int arrowX = x
+                    + (TILE_SIZE - metrics.stringWidth(arrow)) / 2;
 
-                int textY = y + (TILE_SIZE
-                        - metrics.getHeight()) / 2
-                        + metrics.getAscent();
+            int arrowY = y
+                    + (TILE_SIZE - metrics.getHeight()) / 2
+                    + metrics.getAscent();
 
-                g.drawString(symbol, textX, textY);
-            }
+            g2.drawString(arrow, arrowX, arrowY);
         }
     }
 
-    /**
-     * Starts the Swing application.
-     *
-     * @param args command-line arguments
-     */
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(
-                () -> new MazeGUI().setVisible(true)
-        );
+
+        SwingUtilities.invokeLater(() -> {
+
+            MazeGUI gui = new MazeGUI();
+
+            gui.setVisible(true);
+        });
     }
 }
