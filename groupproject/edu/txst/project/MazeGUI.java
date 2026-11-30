@@ -46,8 +46,8 @@ public class MazeGUI extends JFrame {
 				// Check for victory
 				if (engine.playerWins()) {
 					JOptionPane.showMessageDialog(MazeGUI.this,
-							"Congratulations! You found the exit.\nYour got "
-									+ infoPanel.getInfoSteps() * 1 + infoPanel.getInfoCoins()
+							"Congratulations! You found the exit.\nYou got "
+									+ (infoPanel.getInfoSteps() * -1) + (infoPanel.getInfoCoins() * 5)
 									+ "points",
 							"Level Complete", JOptionPane.INFORMATION_MESSAGE);
 
